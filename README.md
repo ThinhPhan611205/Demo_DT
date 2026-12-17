@@ -190,53 +190,6 @@ php artisan route:list --path=api
 
 Nếu route kiểm tra `/api/health` đã được triển khai, truy cập `http://127.0.0.1:8000/api/health` hoặc gửi GET request bằng Postman. Kết quả dự kiến là JSON thông báo API đang hoạt động.
 
-### API quản trị
-
-Sau khi nhập schema nghiệp vụ, chạy [script giới hạn vai trò ADMIN](database/sql/chi_cho_phep_vai_tro_admin.sql) một lần trên PostgreSQL. Script giữ các bản ghi quản trị cũ để bảo toàn liên kết với lịch sử đơn hàng, kho và hóa đơn. Tài khoản thuộc vai trò cũ được chuyển sang `ADMIN` ở trạng thái tắt.
-
-Để tạo tài khoản quản trị, chạy lệnh sau trong terminal của môi trường cần tạo tài khoản. Laravel sử dụng kết nối database đang cấu hình cho môi trường đó.
-
-```powershell
-php artisan admin:create
-```
-
-Lệnh hỏi tên đăng nhập, họ tên, mật khẩu và xác nhận mật khẩu. Terminal ẩn hai lần nhập mật khẩu. Laravel lưu bản băm mật khẩu trong `quan_tri_vien` và yêu cầu tên đăng nhập mới.
-
-Gửi JSON `{"username":"<tên đăng nhập>","password":"<mật khẩu>"}` đến `POST /api/admin/login`. API trả `token`, `expires_at` và `admin`. Token có thời hạn 8 giờ. Gửi `Authorization: Bearer <token>` và `Accept: application/json` trong các yêu cầu tiếp theo. `GET /api/admin/me` trả hồ sơ quản trị. `POST /api/admin/logout` thu hồi token đang dùng.
-
-| Tài nguyên | Đường dẫn | Trường bắt buộc khi tạo | Lọc danh sách theo |
-| --- | --- | --- | --- |
-| Danh mục | `/api/admin/danh-muc` | `ten`, `duong_dan` | `id_danh_muc_cha` |
-| Sản phẩm | `/api/admin/san-pham` | `id_danh_muc`, `ten`, `duong_dan` | `id_danh_muc` |
-| Biến thể | `/api/admin/bien-the` | `id_san_pham`, `ma_sku`, `ten_bien_the`, `don_vi_tinh`, `gia_ban_le` | `id_san_pham` |
-| Ảnh sản phẩm | `/api/admin/hinh-anh` | `id_san_pham`, `url_hinh_anh` | `id_san_pham` |
-
-Mỗi tài nguyên hỗ trợ `GET` danh sách, `POST` tạo, `GET /{id}` xem chi tiết, `PATCH /{id}` hoặc `PUT /{id}` cập nhật các trường gửi lên, và `DELETE /{id}`. Danh sách mặc định 25 dòng mỗi trang và hỗ trợ `page`, `per_page` đến 100. API dùng tên cột tiếng Việt trong bảng nghiệp vụ cho dữ liệu CRUD.
-
-`DELETE` tắt danh mục, sản phẩm hoặc biến thể để giữ liên kết lịch sử. Dùng `PATCH` với `dang_hoat_dong: true` để bật lại. Với ảnh, API quản lý URL và bản ghi ảnh. Đặt `la_anh_chinh: true` sẽ thay ảnh chính hiện tại của sản phẩm. Truyền `id_san_pham` khi tạo ảnh hoặc biến thể. Tồn kho `so_luong_ton` được trả về khi đọc biến thể và do luồng nghiệp vụ kho cập nhật.
-
-### Quản trị kho, đơn hàng và hóa đơn
-
-| Màn hình | Chức năng |
-| --- | --- |
-| `/admin/lo-hang` | Nhập lô, sửa thông tin, xem hạn dùng, điều chỉnh tồn có lý do và xem lịch sử kho. |
-| `/admin/don-hang` | Tìm và lọc đơn, xem chi tiết và nhật ký, cập nhật trạng thái, xác nhận thu COD. |
-| `/admin/hoa-don` | Tạo nháp từ đơn hàng, chỉnh thông tin, phát hành nội bộ và hủy có lý do. |
-
-Khi hủy đơn chưa thanh toán và chưa chuyển sang giao hàng, hệ thống hoàn số lượng vào đúng các lô đã xuất cho đơn. Các bước cập nhật trạng thái, hoàn tồn và ghi lịch sử chạy trong cùng giao dịch PostgreSQL.
-
-Hóa đơn nội bộ dùng số tiền đã ghi trên đơn. Quản trị viên phát hành sau khi đơn đã giao và đã thanh toán. Việc phát hành chỉ thay đổi bản ghi nội bộ trong hệ thống.
-
-### Kiểm thử giao diện quản trị và đặt hàng
-
-- Mở `/admin/dang-nhap` để dùng tài khoản quản trị đã được tạo. Màn hình quản lý kết nối với các API admin ở trên. Nút **Ẩn / Hiện lại** cập nhật trạng thái hiển thị của sản phẩm.
-- Trang sản phẩm và chi tiết có thể đưa sản phẩm vào `/gio-hang`. Chọn các dòng cần mua rồi chuyển sang `/dat-hang`. Trang đặt hàng yêu cầu địa chỉ trước, sau đó mới hiện các trường liên hệ và phương thức giao hàng.
-- Trong môi trường `APP_ENV=local` khi truy cập bằng localhost, màn hình sẽ hiển thị mã OTP thử nghiệm. Mã có hiệu lực 5 phút, tối đa 5 lần nhập sai. Mã kiểm tra được lưu trong phiên Laravel dưới dạng bản băm. Môi trường triển khai cần dịch vụ SMS trước khi bật xác minh khách hàng.
-- Đơn dưới 1.000.000 ₫ có giao tiêu chuẩn 20.000 ₫ và siêu nhanh 30.000 ₫. Đơn từ 1.000.000 ₫ được miễn phí giao tiêu chuẩn. Đơn COD được tạo ở trạng thái chờ xác nhận và cập nhật tồn kho theo lô còn hạn trong cùng giao dịch.
-- Khách vãng lai xem đơn qua đường dẫn trên trang xác nhận trong cùng phiên. Đăng nhập bằng số điện thoại ở `/dang-nhap` để quản lý hồ sơ, địa chỉ và đơn hàng theo tài khoản. Các API khách hàng dùng tiền tố `/api/cua-hang` và xác thực bằng cookie phiên Laravel cùng CSRF.
-
-Khi cập nhật ảnh đại diện, chạy `./scripts/New-CatalogPreviews.ps1` bằng PowerShell 7 trên Windows trong lúc Laravel đang chạy. Script đọc các đường dẫn ảnh từ API và tạo bản JPEG nhẹ trong `public/image/catalog-previews`. Các ảnh gốc tiếp tục được dùng ở trang chi tiết.
-
 ## 9. Cấu trúc thư mục
 
 Cấu trúc định hướng của dự án (một số thư mục có thể được bổ sung trong quá trình phát triển):
